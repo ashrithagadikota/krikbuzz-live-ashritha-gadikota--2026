@@ -1,0 +1,21 @@
+export const teams=[{code:'IND',name:'India',flag:'🇮🇳',players:['Rohit Sharma','Shubman Gill','Virat Kohli','Suryakumar Yadav','Hardik Pandya','Rishabh Pant','Ravindra Jadeja','Axar Patel','Kuldeep Yadav','Jasprit Bumrah','Mohammed Siraj']},{code:'AUS',name:'Australia',flag:'🇦🇺',players:['Travis Head','Mitchell Marsh','Steve Smith','Glenn Maxwell','Marcus Stoinis','Tim David','Matthew Wade','Pat Cummins','Mitchell Starc','Adam Zampa','Josh Hazlewood']}];
+export const bucket=n=>n<=5?'0-5':n<=10?'6-10':'11+';
+export function points(p,a){const b=['0-5','6-10','11+'];return p===a?10:Math.abs(b.indexOf(p)-b.indexOf(a))===1?3:0;}
+export const overs=n=>`${Math.floor(n/6)}.${n%6}`;
+export const rate=(runs,legal)=>legal?(runs*6/legal).toFixed(2):'0.00';
+function rand(seq){let n=Math.imul(seq,1597334677)>>>0;n^=n>>>16;n=Math.imul(n,2246822519)>>>0;n^=n>>>13;return (n>>>0)/4294967296;}
+function fresh(innings){const t=teams[(innings-1)%2];return {innings,round:Math.ceil(innings/2),team:t.code,opponent:teams[innings%2].code,runs:0,wickets:0,legal:0,overRuns:0,striker:0,nonStriker:1,next:2,batters:t.players.map(name=>({name,runs:0,balls:0,fours:0,sixes:0,out:false})),ended:false,previous:null};}
+export function generate(prev,created=Date.now()){
+ const seq=(prev?.seq||0)+1;let s=prev&&!prev.score.ended?structuredClone(prev.score):fresh((prev?.innings||0)+1);if(prev?.score.ended&&s.innings%2===0)s.previous={team:prev.score.team,runs:prev.score.runs,wickets:prev.score.wickets,overs:overs(prev.score.legal),batters:prev.score.batters};
+ const over=Math.floor(s.legal/6)+1,delivery=s.legal%6+1,r=rand(seq),batter=s.batters[s.striker],name=batter.name,bowler=teams[s.innings%2].players[7+(over-1)%4];let runs=0,batRuns=0,wicket=false,legal=true,extra=null;
+ if(r<.035){runs=1;legal=false;extra='wide';}else if(r<.052){runs=1;legal=false;extra='no-ball';}else if(r<.105){wicket=true;}else if(r<.30){runs=0;}else if(r<.61){runs=batRuns=1;}else if(r<.75){runs=batRuns=2;}else if(r<.79){runs=batRuns=3;}else if(r<.94){runs=batRuns=4;}else{runs=batRuns=6;}
+ s.runs+=runs;s.overRuns+=runs;if(legal){s.legal++;batter.balls++;}batter.runs+=batRuns;if(batRuns===4)batter.fours++;if(batRuns===6)batter.sixes++;
+ if(wicket){batter.out=true;s.wickets++;if(s.next<11)s.striker=s.next++;}else if(legal&&batRuns%2===1){[s.striker,s.nonStriker]=[s.nonStriker,s.striker];}
+ const endOver=legal&&s.legal%6===0;s.ended=s.wickets===10||s.legal===120||(s.previous&&s.runs>s.previous.runs);s.ended=!!s.ended;
+ const closed=endOver||s.ended,overTotal=closed?s.overRuns:null;if(endOver){[s.striker,s.nonStriker]=[s.nonStriker,s.striker];}if(closed)s.overRuns=0;
+ const result=wicket?'W':extra==='wide'?'Wd':extra==='no-ball'?'Nb':String(runs);
+ const ball={type:'ball',seq,innings:s.innings,round:s.round,over,ball:delivery,displayOver:`${over-1}.${delivery}`,legal,runs,batRuns,wicket,extra,result,batter:name,bowler,created,overComplete:closed,overTotal,score:s};ball.commentary=commentaryOptions(ball)[seq%3];return ball;
+}
+export function commentaryOptions(b){const n=b.batter,p=b.bowler;if(b.wicket)return [`WICKET! ${p} removes ${n}.`,`Gone! ${n} is dismissed by ${p}.`,`A breakthrough for ${p} — ${n} departs.`];if(b.extra)return [`${p} gives away a ${b.extra}; one extra run.`,`Called ${b.extra}. The delivery does not count as a legal ball.`,`An extra for the batting side: ${b.extra}.`];if(b.batRuns===4)return [`FOUR! ${n} adds a boundary.`,`${n} finds the boundary for four.`,`Four runs to ${n} off ${p}.`];if(b.batRuns===6)return [`SIX! ${n} collects maximum runs.`,`${n} adds six to the total.`,`A maximum for ${n} off ${p}.`];if(!b.runs)return [`Dot ball. ${n} takes no run.`,`${p} keeps ${n} scoreless this delivery.`,`No run added by ${n}.`];return [`${n} adds ${b.runs} ${b.runs===1?'run':'runs'}.`,`${p} to ${n}, ${b.runs} ${b.runs===1?'run':'runs'}.`,`The total moves up by ${b.runs} off ${n}'s bat.`];}
+export function targetOver(ball){if(!ball)return {innings:1,over:1};if(ball.score.ended||ball.over===20)return {innings:ball.innings+1,over:1};return {innings:ball.innings,over:ball.over+1};}
+export function summary(s){const top=[...s.batters].sort((a,b)=>b.runs-a.runs)[0];return [`${s.team} ${s.runs}/${s.wickets} in ${overs(s.legal)} overs.`,`${top.name} scored ${top.runs} from ${top.balls} balls.`,`Run rate: ${rate(s.runs,s.legal)}.`];}
